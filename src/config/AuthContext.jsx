@@ -23,13 +23,39 @@ export function AuthProvider({ children }) {
         }
         return;
       }
-      const { data } = await supabase
+      const user = currentSession.user;
+      let { data, error } = await supabase
         .from("profiles")
         .select("id, email, name, type")
-        .eq("id", currentSession.user.id)
+        .eq("id", user.id)
         .single();
+
+      if (error && (error.code === "PGRST116" || error.status === 406)) {
+        const meta = user.user_metadata || {};
+        const desiredType = ["student", "teacher"].includes(meta.type)
+          ? meta.type
+          : "student";
+        const { error: upsertError } = await supabase
+          .from("profiles")
+          .upsert({
+            id: user.id,
+            email: user.email,
+            name: meta.name || "",
+            type: desiredType,
+          });
+        if (!upsertError) {
+          const res = await supabase
+            .from("profiles")
+            .select("id, email, name, type")
+            .eq("id", user.id)
+            .single();
+          data = res.data;
+          error = res.error;
+        }
+      }
+
       if (active) {
-        setProfile(data);
+        setProfile(data || null);
         setLoading(false);
       }
     };

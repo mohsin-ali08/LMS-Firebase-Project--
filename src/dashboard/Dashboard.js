@@ -33,17 +33,17 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-screen overflow-hidden bg-gray-100">
+    <div className="flex flex-col md:flex-row h-screen overflow-hidden bg-background animate-fade-in">
       {/* Sidebar */}
-     
+      
       <div
         className={`fixed md:static top-0 left-0 z-20 transform ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } md:translate-x-0 transition-transform duration-300 w-full md:py-0 py-20 px-5 shadow-2xl md:w-1/4 bg-gray-400 text-white min-h-screen overflow-y-auto`}
+        } md:translate-x-0 transition-transform duration-300 w-full md:py-0 py-20 px-5 shadow-2xl md:w-1/4 text-white min-h-screen overflow-y-auto animate-fade-in`}
         style={{
-          backgroundImage: `url(${SidebarBg})`,
-          backgroundSize: 'cover',  // This will make the background cover the entire sidebar area
-          backgroundPosition: 'center',  // This ensures the background image is centered
+          backgroundImage: `linear-gradient(160deg, rgba(13,148,136,0.92), rgba(19,78,74,0.96)), url(${SidebarBg})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
         }}
       >
         <nav className="relative z-10 w-full flex flex-col items-center  py-6">
@@ -67,7 +67,7 @@ export default function Dashboard() {
                   { name: "Result", icon: <SolutionOutlined />, path: "result" }].map((item) => (
                   <Link
                     key={item.name}
-                    className="flex items-center text-center  font-medium text-md py-3 w-full border-gray-100 border  rounded-lg px-10 transition duration-300 hover:bg-gray-50 hover:text-black"
+                    className="flex items-center text-center  font-medium text-md py-3 w-full border-white/20 border  rounded-lg px-10 transition duration-300 hover:bg-white/20 hover:text-white"
                     to={item.path}
                     onClick={() => setIsSidebarOpen(false)}
                   >

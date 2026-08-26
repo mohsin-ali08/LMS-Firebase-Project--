@@ -66,12 +66,12 @@ const StudentDashboard = () => {
   ];
 
   return (
-    <Layout className="min-h-screen bg-gray-50">
+    <Layout className="min-h-screen bg-background animate-fade-in">
       <Sider
         width={250}
-        className={`bg-gradient-to-b from-gray-900 to-gray-500 text-white ${
+        className={`bg-gradient-to-b from-primary to-foreground text-white ${
           visible ? "block" : "hidden"
-        } md:block fixed md:relative z-50 shadow-lg`}
+        } md:block fixed md:relative z-50 shadow-lg animate-fade-in`}
         breakpoint="md"
         collapsedWidth="0"
         onBreakpoint={(broken) => setVisible(!broken)}
