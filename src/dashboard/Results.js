@@ -1,19 +1,7 @@
 import { useState, useEffect } from "react";
+import { supabase } from "../config/supabaseClient";
 import { Table, Button, Modal, Input, message, Spin, Space } from "antd";
 import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
-import { db, auth } from "../config/firebaseConfig";
-import {
-  collection,
-  getDocs,
-  addDoc,
-  doc,
-  updateDoc,
-  deleteDoc,
-  onSnapshot,
-  query,
-  where,
-} from "firebase/firestore";
-import { onAuthStateChanged } from "firebase/auth";
 
 const Results = () => {
   const [results, setResults] = useState([]);
@@ -25,91 +13,98 @@ const Results = () => {
   const [grade, setGrade] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
   const [editingResult, setEditingResult] = useState(null);
-  const [adminEmail, setAdminEmail] = useState("");
 
-  // Function to fetch data from Firestore
-  const fetchResults = () => {
-    const resultsCollection = collection(db, "results");
-    const unsubscribe = onSnapshot(resultsCollection, (snapshot) => {
-      const resultList = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
-      setResults(resultList);
-      setLoading(false);
-    });
-    return unsubscribe;
+  const fetchResults = async () => {
+    const { data, error } = await supabase
+      .from("results")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (!error) {
+      setResults(data);
+    }
+    setLoading(false);
   };
 
-  // Use useEffect to fetch results and handle authentication state
   useEffect(() => {
-    const unsubscribe = fetchResults();
+    fetchResults();
 
-    const authUnsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setAdminEmail(user.email);
-      }
-    });
+    const channel = supabase
+      .channel("results-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "results" },
+        () => fetchResults()
+      )
+      .subscribe();
 
     return () => {
-      unsubscribe();
-      authUnsubscribe();
+      supabase.removeChannel(channel);
     };
   }, []);
 
-  // Check if a result for the student already exists by email
+  // Check if a result for the student email already exists.
   const checkIfResultExists = async (email) => {
-    const resultsCollection = collection(db, "results");
-    const q = query(resultsCollection, where("studentEmail", "==", email));
-    const querySnapshot = await getDocs(q);
-    return !querySnapshot.empty;
+    const { count, error } = await supabase
+      .from("results")
+      .select("id", { count: "exact", head: true })
+      .eq("student_email", email);
+    if (error) return false;
+    return count > 0;
   };
 
-  // Handle adding a new result
-const handleUpload = async () => {
-  if (!studentName || !subject || !marks || !grade || !studentEmail) {
-    message.error("Please fill all fields: student name, subject, marks, grade, and email!");
-    return;
-  }
+  const resolveStudentId = async (email) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("email", email)
+      .eq("type", "student")
+      .single();
+    return data?.id || null;
+  };
 
-  try {
-    const resultExists = await checkIfResultExists(studentEmail);
-    if (resultExists) {
-      message.error("Results already added for this email.");
+  const handleUpload = async () => {
+    if (!studentName || !subject || !marks || !grade || !studentEmail) {
+      message.error("Please fill all fields: student name, subject, marks, grade, and email!");
       return;
     }
 
-    const newResult = {
-      studentName,
-      subject,
-      marks,
-      grade,
-      studentEmail,
-      timestamp: new Date(),
-    };
+    try {
+      const resultExists = await checkIfResultExists(studentEmail);
+      if (resultExists) {
+        message.error("Results already added for this email.");
+        return;
+      }
 
-    const docRef = await addDoc(collection(db, "results"), newResult);
-    setResults((prevResults) => [
-      ...prevResults,
-      { id: docRef.id, ...newResult },
-    ]);
+      const studentId = await resolveStudentId(studentEmail);
 
-    message.success("Result added successfully!");
-    resetModalState();
-  } catch (error) {
-    message.error("Error adding result: " + error.message);
-  }
-};
+      const { error } = await supabase.from("results").insert({
+        student_id: studentId,
+        student_name: studentName,
+        subject,
+        marks,
+        grade,
+        student_email: studentEmail,
+      });
 
+      if (error) {
+        message.error("Error adding result: " + error.message);
+        return;
+      }
 
-  // Handle editing a result
+      message.success("Result added successfully!");
+      resetModalState();
+    } catch (error) {
+      message.error("Error adding result: " + error.message);
+    }
+  };
+
   const openEditModal = (result) => {
     setEditingResult(result);
-    setStudentName(result.studentName);
+    setStudentName(result.student_name);
     setSubject(result.subject);
     setMarks(result.marks);
     setGrade(result.grade);
-    setStudentEmail(result.studentEmail);
+    setStudentEmail(result.student_email);
     setIsModalVisible(true);
   };
 
@@ -120,16 +115,21 @@ const handleUpload = async () => {
     }
 
     try {
-      const resultRef = doc(db, "results", editingResult.id);
-      await updateDoc(resultRef, { studentName, subject, marks, grade, studentEmail });
+      const { error } = await supabase
+        .from("results")
+        .update({
+          student_name: studentName,
+          subject,
+          marks,
+          grade,
+          student_email: studentEmail,
+        })
+        .eq("id", editingResult.id);
 
-      setResults((prevResults) =>
-        prevResults.map((result) =>
-          result.id === editingResult.id
-            ? { ...result, studentName, subject, marks, grade, studentEmail }
-            : result
-        )
-      );
+      if (error) {
+        message.error("Error updating result: " + error.message);
+        return;
+      }
 
       message.success("Result updated successfully!");
       resetModalState();
@@ -138,18 +138,19 @@ const handleUpload = async () => {
     }
   };
 
-  // Handle deleting a result
   const handleDelete = async (resultId) => {
     try {
-      await deleteDoc(doc(db, "results", resultId));
-      setResults((prevResults) => prevResults.filter((result) => result.id !== resultId));
+      const { error } = await supabase.from("results").delete().eq("id", resultId);
+      if (error) {
+        message.error("Error deleting result: " + error.message);
+        return;
+      }
       message.success("Result deleted successfully!");
     } catch (error) {
       message.error("Error deleting result: " + error.message);
     }
   };
 
-  // Reset modal state
   const resetModalState = () => {
     setIsModalVisible(false);
     setEditingResult(null);
@@ -160,9 +161,8 @@ const handleUpload = async () => {
     setStudentEmail("");
   };
 
-  // Table columns
   const columns = [
-    { title: "Student Name", dataIndex: "studentName", key: "studentName" },
+    { title: "Student Name", dataIndex: "student_name", key: "student_name" },
     { title: "Subject", dataIndex: "subject", key: "subject" },
     { title: "Marks", dataIndex: "marks", key: "marks" },
     { title: "Grade", dataIndex: "grade", key: "grade" },
@@ -194,7 +194,7 @@ const handleUpload = async () => {
         <Button
           className="bg-green-600 font-semibold text-white hover:bg-green-700"
           type="none"
-          onClick={() => resetModalState() || setIsModalVisible(true)}
+          onClick={() => setIsModalVisible(true)}
         >
           Add Result
         </Button>

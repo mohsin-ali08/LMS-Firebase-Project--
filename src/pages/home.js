@@ -1,11 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth, db } from "../config/firebaseConfig";
-import { collection, query, where, getDocs } from "firebase/firestore";
+import { Link } from "react-router-dom";
+import { supabase } from "../config/supabaseClient";
 import { Form, Input, Button, Typography, message, Divider, Card } from "antd";
 import { MailOutlined, LockOutlined, LoginOutlined } from "@ant-design/icons";
-import loginImage from "../assets/Homepage.jpeg"; // Image path
+import loginImage from "../assets/Homepage.jpeg";
 
 const { Title, Text } = Typography;
 
@@ -16,50 +15,47 @@ export default function Home() {
   const handleLogin = async (values) => {
     const { email, password } = values;
     setLoading(true);
- 
-    
+
     try {
-      // Authenticate user with email and password
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
-      
-  
-      // Fetch the user from Firestore based on the email
-      const usersRef = collection(db, "users");
-      const q = query(usersRef, where("email", "==", email));
-      const querySnapshot = await getDocs(q);
-  
-      if (querySnapshot.empty) {
-        message.error("No user found with this email.");
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        message.error(error.message);
+        return;
+      }
+
+      const { data: profileData, error: profileError } = await supabase
+        .from("profiles")
+        .select("type")
+        .eq("id", data.user.id)
+        .single();
+
+      if (profileError || !profileData) {
+        message.error("No user profile found.");
+        return;
+      }
+
+      const userType = profileData.type;
+
+      if (userType === "admin") {
+        message.success("Admin Login successful!");
+        navigate("/dashboard");
+      } else if (userType === "student") {
+        message.success("Student Login successful!");
+        navigate("/student-dashboard");
       } else {
-        // Log the results of the query to debug
-        querySnapshot.forEach((doc) => {
-          // console.log(doc.id, " => ", doc.data()); // Log the document data
-          const userData = doc.data();
-          const userType = userData.type; // Use 'type' instead of 'userType'
-  
-          // Log the userType to check what we are getting
-          console.log("User Type:", userType);
-          console.log("current User:", user);
-  
-          if (userType === "admin") {
-            message.success("Admin Login successful!");
-            navigate("/dashboard"); // Navigate to admin dashboard
-          } else if (userType === "student") {
-            message.success("Student Login successful!");
-            navigate("/student-dashboard"); // Navigate to student dashboard
-          } else {
-            message.error("Invalid user type.");
-          }
-        });
+        message.error("Invalid user type.");
       }
     } catch (error) {
       console.error("Error during login:", error);
       message.error("Invalid email or password. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
-  
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-200">
@@ -103,6 +99,14 @@ export default function Home() {
                 <Text type="secondary" className="block mt-2 text-gray-500 text-xs md:text-sm">
                   Dive into your personalized learning journey. Discover courses, track progress, and unlock educational resources crafted just for you.
                 </Text>
+                <div className="mt-4">
+                  <Text type="secondary" className="text-sm">
+                    I have no account?{" "}
+                    <Link to="/signup" className="text-blue-700 font-semibold">
+                      Signup!
+                    </Link>
+                  </Text>
+                </div>
               </div>
             </Card>
           </div>

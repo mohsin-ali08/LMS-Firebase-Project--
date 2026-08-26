@@ -1,14 +1,7 @@
-import { Provider } from "react-redux";
-import { AppRouter } from "./config/approuter/approuter"; 
-import store from "./config/redux/store";
-
+import { AppRouter } from "./config/approuter/approuter";
 
 function App() {
-  return (
-   <Provider store={store}>
-     <AppRouter />
-   </Provider>
-  );
+  return <AppRouter />;
 }
 
 export default App;

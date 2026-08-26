@@ -1,149 +1,156 @@
-import React, { useEffect, useState } from 'react';
-import { db, auth } from '../config/firebaseConfig';
-import { collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { Table, Button, Modal, Input, message} from 'antd';
-import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
+import React, { useEffect, useState } from "react";
+import { supabase } from "../config/supabaseClient";
+import { useAuth } from "../config/AuthContext";
+import { Table, Button, Modal, Input, message } from "antd";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+
+const STUDENT_FUNCTION = "create-student";
 
 const AddStudent = () => {
+  const { profile } = useAuth();
+  const isAdmin = profile?.type === "admin";
+
   const [users, setUsers] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
 
-  // Check if the user is authenticated and an admin
-  useEffect(() => {
-    const unsubscribeAuth = auth.onAuthStateChanged((user) => {
-      if (user) {
-        setIsAdmin(user.email === 'admin08@gmail.com'); // Replace with your admin email
-      } else {
-        setIsAdmin(false);
-      }
-    });
-    return () => unsubscribeAuth(); // Cleanup auth listener
-  }, []);
-
-  // Fetch users from Firestore in real-time
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
+  const fetchStudents = async () => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, name, email")
+      .eq("type", "student")
+      .order("created_at", { ascending: true });
+    if (!error) {
       setUsers(
-        snapshot.docs.map((doc, index) => ({
-          id: doc.id,
-          number: index + 1,
-          ...doc.data(),
-        }))
+        data.map((row, index) => ({ id: row.id, number: index + 1, ...row }))
       );
-    });
-    return () => unsubscribe(); // Cleanup Firestore listener
+    }
+  };
+
+  useEffect(() => {
+    fetchStudents();
+
+    const channel = supabase
+      .channel("profiles-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        () => fetchStudents()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const addUser = async () => {
     if (!name.trim() || !email.trim() || !password.trim()) {
-      message.warning('Please enter name, email, and password');
+      message.warning("Please enter name, email, and password");
       return;
     }
     if (!isAdmin) {
-      message.warning('You are not authorized to add users');
+      message.warning("You are not authorized to add users");
       return;
     }
-  
+
     setLoading(true);
-    const adminUser = auth.currentUser; // Save admin session
     try {
-      // Create new user
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const newUser = userCredential.user;
-  
-      // Add user details to Firestore
-      await addDoc(collection(db, 'users'), {
-        name,
-        email,
-        type: 'student',
-        uid: newUser.uid,
+      const { error } = await supabase.functions.invoke(STUDENT_FUNCTION, {
+        body: { action: "create", name, email, password },
       });
-  
-      message.success('User added successfully');
-  
-      // Reauthenticate admin
-      await auth.updateCurrentUser(adminUser);
-  
+
+      if (error) {
+        message.error(error.message || "Failed to add user");
+        return;
+      }
+
+      message.success("User added successfully");
       setIsModalOpen(false);
-      setName('');
-      setEmail('');
-      setPassword('');
+      setName("");
+      setEmail("");
+      setPassword("");
     } catch (error) {
-      console.error('Error adding user:', error);
-      message.error('Failed to add user. Please try again.');
+      console.error("Error adding user:", error);
+      message.error("Failed to add user. Please try again.");
     } finally {
       setLoading(false);
     }
   };
-  
-  // Open Edit Modal
+
   const openEditModal = (user) => {
     setEditingUserId(user.id);
-    setName(user.name);
-    setEmail(user.email);
-    setPassword(''); // Password is typically not retrieved for security reasons
+    setName(user.name || "");
+    setEmail(user.email || "");
     setIsEditModalOpen(true);
   };
 
-  // Edit user details in Firestore
   const editUser = async () => {
     if (!name.trim() || !email.trim()) {
-      message.warning('Please enter name and email');
+      message.warning("Please enter name and email");
       return;
     }
     if (!isAdmin) {
-      message.warning('You are not authorized to edit users');
+      message.warning("You are not authorized to edit users");
       return;
     }
 
     setLoading(true);
     try {
-      const userRef = doc(db, 'users', editingUserId);
-      await updateDoc(userRef, { name, email });
-      message.success('User updated successfully');
+      const { error } = await supabase
+        .from("profiles")
+        .update({ name, email })
+        .eq("id", editingUserId);
+      if (error) {
+        message.error(error.message);
+        return;
+      }
+      message.success("User updated successfully");
       setIsEditModalOpen(false);
-      setName('');
-      setEmail('');
+      setName("");
+      setEmail("");
+      setEditingUserId(null);
     } catch (error) {
-      console.error('Error editing user:', error);
-      message.error('Failed to edit user. Please try again.');
+      console.error("Error editing user:", error);
+      message.error("Failed to edit user. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  // Delete user from Firestore
   const deleteUser = async (userId) => {
     if (!isAdmin) {
-      message.warning('You are not authorized to delete users');
+      message.warning("You are not authorized to delete users");
       return;
     }
 
     try {
-      await deleteDoc(doc(db, 'users', userId));
-      message.success('User deleted successfully');
+      const { error } = await supabase.functions.invoke(STUDENT_FUNCTION, {
+        body: { action: "delete", userId },
+      });
+      if (error) {
+        message.error(error.message || "Failed to delete user");
+        return;
+      }
+      message.success("User deleted successfully");
     } catch (error) {
-      console.error('Error deleting user:', error);
-      message.error('Failed to delete user. Please try again.');
+      console.error("Error deleting user:", error);
+      message.error("Failed to delete user. Please try again.");
     }
   };
 
-  // Table columns
   const columns = [
-    { title: 'No.', dataIndex: 'number', key: 'number' },
-    { title: 'Name', dataIndex: 'name', key: 'name' },
-    { title: 'Email', dataIndex: 'email', key: 'email' },
+    { title: "No.", dataIndex: "number", key: "number" },
+    { title: "Name", dataIndex: "name", key: "name" },
+    { title: "Email", dataIndex: "email", key: "email" },
     {
-      title: 'Actions',
-      key: 'actions',
+      title: "Actions",
+      key: "actions",
       render: (_, user) => (
         <div className="flex">
           <Button type="link" icon={<EditOutlined />} onClick={() => openEditModal(user)}>
@@ -159,7 +166,6 @@ const AddStudent = () => {
 
   return (
     <div className="space-y-6 md:p-1 pt-10">
-      {/* Navbar */}
       <div className="flex justify-between items-center bg-gray-900 shadow p-4 rounded">
         <h2 className="text-xl font-semibold text-white">Student Registration</h2>
         <Button
@@ -171,7 +177,6 @@ const AddStudent = () => {
         </Button>
       </div>
 
-      {/* Users Table */}
       <Table
         dataSource={users}
         columns={columns}
@@ -180,7 +185,6 @@ const AddStudent = () => {
         className="bg-white rounded-lg"
       />
 
-      {/* Add User Modal */}
       <Modal
         title="Add New User"
         visible={isModalOpen}
@@ -209,7 +213,6 @@ const AddStudent = () => {
         />
       </Modal>
 
-      {/* Edit User Modal */}
       <Modal
         title="Edit User"
         visible={isEditModalOpen}

@@ -1,50 +1,36 @@
 import React, { useState, useEffect } from "react";
-import {
-  Layout,
-  Menu,
-  Table,
-  Button,
-  message,
-  Card,
-  Avatar,
-  Row,
-  Col,
-  Input,
-  Empty,
-  Spin,
-} from "antd";
-import { db, auth } from "../../config/firebaseConfig";
-import { collection, query, where, getDocs } from "firebase/firestore";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { Layout, Menu, Table, message, Card, Avatar, Row, Col, Empty, Spin } from "antd";
+import { supabase } from "../../config/supabaseClient";
+import { useAuth } from "../../config/AuthContext";
 import { useNavigate } from "react-router-dom";
 
 const { Sider, Content } = Layout;
 
 const StudentDashboard = () => {
+  const { session, profile } = useAuth();
   const [results, setResults] = useState([]);
-  const [studentEmail, setStudentEmail] = useState("");
   const [studentName, setStudentName] = useState("");
+  const [studentEmail, setStudentEmail] = useState("");
   const [studentPhoto, setStudentPhoto] = useState("");
-  const [searchEmail, setSearchEmail] = useState("");
-  const [isSearch, setIsSearch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
   const navigate = useNavigate();
 
-  const fetchResults = async (email) => {
+  const fetchResults = async () => {
+    if (!session?.user) return;
     setLoading(true);
+    setHasSearched(true);
     try {
-      const resultsCollection = collection(db, "results");
-      const resultsQuery = query(
-        resultsCollection,
-        where("studentEmail", "==", email)
-      );
-      const snapshot = await getDocs(resultsQuery);
-      const resultList = snapshot.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
-      setResults(resultList);
+      const { data, error } = await supabase
+        .from("results")
+        .select("*")
+        .eq("student_id", session.user.id);
+      if (error) {
+        message.error("Error fetching results!");
+        return;
+      }
+      setResults(data);
     } catch (error) {
       message.error("Error fetching results!");
     } finally {
@@ -54,7 +40,7 @@ const StudentDashboard = () => {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await supabase.auth.signOut();
       message.success("Logged out successfully!");
       navigate("/");
     } catch (error) {
@@ -63,53 +49,24 @@ const StudentDashboard = () => {
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        setStudentEmail(user.email);
-        setStudentName(user.displayName || "Student");
-        setStudentPhoto(user.photoURL);
-
-        const usersRef = collection(db, "users");
-        const q = query(usersRef, where("email", "==", user.email));
-        const userSnapshot = await getDocs(q);
-
-        if (!userSnapshot.empty) {
-          const userData = userSnapshot.docs[0].data();
-          setStudentName(userData.name);
-          setStudentPhoto(userData.photoURL);
-        }
-      } else {
-        navigate("/");
-      }
-    });
-
-    return () => unsubscribe();
-  }, [navigate]);
-
-  const handleSearchChange = (e) => setSearchEmail(e.target.value);
-
-  const handleSearch = () => {
-    if (searchEmail) {
-      setResults([]);
-      setIsSearch(true);
-      fetchResults(searchEmail);
-      setSearchEmail("");
-    } else {
-      message.warning("Please enter an email to search!");
+    if (session?.user) {
+      setStudentEmail(session.user.email);
+      setStudentName(profile?.name || session.user.email);
+      setStudentPhoto("https://www.w3schools.com/w3images/avatar2.png");
+      fetchResults();
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, profile]);
 
   const columns = [
-    { title: "Student Name", dataIndex: "studentName", key: "studentName" },
+    { title: "Student Name", dataIndex: "student_name", key: "student_name" },
     { title: "Subject", dataIndex: "subject", key: "subject" },
     { title: "Marks", dataIndex: "marks", key: "marks" },
     { title: "Grade", dataIndex: "grade", key: "grade" },
   ];
 
-
   return (
     <Layout className="min-h-screen bg-gray-50">
-      {/* Sidebar */}
       <Sider
         width={250}
         className={`bg-gradient-to-b from-gray-900 to-gray-500 text-white ${
@@ -121,7 +78,7 @@ const StudentDashboard = () => {
       >
         <div className="p-6 text-center">
           <Avatar
-            src={studentPhoto || "https://www.w3schools.com/w3images/avatar2.png"}
+            src={studentPhoto}
             size={80}
             className="mb-4 shadow-md border-2 border-gray-200"
           />
@@ -148,7 +105,6 @@ const StudentDashboard = () => {
         />
       </Sider>
 
-      {/* Main Content */}
       <Layout>
         <Content className="p-6">
           <Card
@@ -173,19 +129,13 @@ const StudentDashboard = () => {
                 <p className="text-gray-500 text-center">Email: {studentEmail}</p>
               </Col>
               <Col xs={24} md={16}>
-                <div className="flex items-center space-x-4 ">
-                  <Input
-                    placeholder="Enter student email to search"
-                    value={searchEmail}
-                    onChange={handleSearchChange}
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 shadow-sm"
-                  />
-                  <Button
+                <div className="flex items-center justify-end space-x-4">
+                  <button
+                    onClick={fetchResults}
                     className="bg-green-600 text-white font-medium px-4 py-2 rounded-lg hover:bg-green-700 shadow-md"
-                    onClick={handleSearch}
                   >
-                    Search
-                  </Button>
+                    Refresh Results
+                  </button>
                 </div>
               </Col>
             </Row>
@@ -194,7 +144,7 @@ const StudentDashboard = () => {
             <div className="text-center mt-10">
               <Spin size="large" />
             </div>
-          ) : isSearch && results.length === 0 ? (
+          ) : hasSearched && results.length === 0 ? (
             <div className="text-center mt-10">
               <Empty description="No results found" />
             </div>

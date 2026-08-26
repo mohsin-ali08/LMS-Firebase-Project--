@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { db } from '../config/firebaseConfig'; // Firebase Firestore
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from 'firebase/firestore'; // Firestore methods
-import { Table, Button, message, Modal, Spin, Form, Input } from 'antd'; // Ant Design components
-import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
+import React, { useState, useEffect } from "react";
+import { supabase } from "../config/supabaseClient";
+import { Table, Button, message, Modal, Spin, Form, Input } from "antd";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 
 const CourseRegistration = () => {
   const [courses, setCourses] = useState([]);
@@ -10,45 +9,74 @@ const CourseRegistration = () => {
   const [loading, setLoading] = useState(false);
   const [tableLoading, setTableLoading] = useState(true);
   const [editingCourse, setEditingCourse] = useState(null);
-  const [form] = Form.useForm(); // Ant Design form instance
+  const [form] = Form.useForm();
 
-  // Fetch courses from Firestore
+  const fetchCourses = async () => {
+    const { data, error } = await supabase
+      .from("courses")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (!error) {
+      setCourses(data);
+    }
+    setTableLoading(false);
+  };
+
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'courses'), (snapshot) => {
-      setCourses(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setTableLoading(false);
-    });
+    fetchCourses();
 
-    return () => unsubscribe();
+    const channel = supabase
+      .channel("courses-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "courses" },
+        () => fetchCourses()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const saveCourse = async () => {
     try {
-      const values = await form.validateFields(); // Validate form inputs
+      const values = await form.validateFields();
       setLoading(true);
 
       if (editingCourse) {
-        await updateDoc(doc(db, 'courses', editingCourse.id), {
-          name: values.courseName,
-          duration: values.courseDuration,
-          timing: values.courseTiming,
-        });
-        message.success('Course updated successfully');
+        const { error } = await supabase
+          .from("courses")
+          .update({
+            name: values.courseName,
+            duration: values.courseDuration,
+            timing: values.courseTiming,
+          })
+          .eq("id", editingCourse.id);
+        if (error) {
+          message.error(error.message);
+          return;
+        }
+        message.success("Course updated successfully");
       } else {
-        await addDoc(collection(db, 'courses'), {
+        const { error } = await supabase.from("courses").insert({
           name: values.courseName,
           duration: values.courseDuration,
           timing: values.courseTiming,
         });
-        message.success('Course added successfully');
+        if (error) {
+          message.error(error.message);
+          return;
+        }
+        message.success("Course added successfully");
       }
 
-      form.resetFields(); // Reset the form
-      setIsModalOpen(false); // Close modal
+      form.resetFields();
+      setIsModalOpen(false);
       setEditingCourse(null);
     } catch (error) {
-      console.error('Error saving course:', error);
-      message.error('Failed to save course');
+      console.error("Error saving course:", error);
+      message.error("Failed to save course");
     } finally {
       setLoading(false);
     }
@@ -56,31 +84,35 @@ const CourseRegistration = () => {
 
   const deleteCourse = async (courseId) => {
     try {
-      await deleteDoc(doc(db, 'courses', courseId));
-      message.success('Course deleted successfully');
+      const { error } = await supabase.from("courses").delete().eq("id", courseId);
+      if (error) {
+        message.error(error.message);
+        return;
+      }
+      message.success("Course deleted successfully");
     } catch (error) {
-      console.error('Error deleting course:', error);
-      message.error('Failed to delete course');
+      console.error("Error deleting course:", error);
+      message.error("Failed to delete course");
     }
   };
 
   const handleEdit = (record) => {
-    setEditingCourse(record); // Set course for editing
+    setEditingCourse(record);
     form.setFieldsValue({
       courseName: record.name,
       courseDuration: record.duration,
       courseTiming: record.timing,
-    }); // Populate form with existing values
-    setIsModalOpen(true); // Open modal
+    });
+    setIsModalOpen(true);
   };
 
   const columns = [
-    { title: 'Course Name', dataIndex: 'name', key: 'name' },
-    { title: 'Duration', dataIndex: 'duration', key: 'duration' },
-    { title: 'Timing', dataIndex: 'timing', key: 'timing' },
+    { title: "Course Name", dataIndex: "name", key: "name" },
+    { title: "Duration", dataIndex: "duration", key: "duration" },
+    { title: "Timing", dataIndex: "timing", key: "timing" },
     {
-      title: 'Actions',
-      key: 'actions',
+      title: "Actions",
+      key: "actions",
       render: (_, record) => (
         <div className="flex space-x-4">
           <Button
@@ -112,9 +144,9 @@ const CourseRegistration = () => {
         <Button
           icon={<PlusOutlined />}
           onClick={() => {
-            form.resetFields(); // Reset form for a new course
-            setEditingCourse(null); // Clear editing state
-            setIsModalOpen(true); // Open modal
+            form.resetFields();
+            setEditingCourse(null);
+            setIsModalOpen(true);
           }}
           type="none"
           className="bg-green-600 font-semibold text-white hover:bg-green-700"
@@ -132,17 +164,17 @@ const CourseRegistration = () => {
             pagination={{ pageSize: 6 }}
             bordered
             size="middle"
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: "max-content" }}
           />
         </div>
       </Spin>
 
       <Modal
-        title={editingCourse ? 'Edit Course' : 'Add New Course'}
+        title={editingCourse ? "Edit Course" : "Add New Course"}
         visible={isModalOpen}
         onOk={saveCourse}
         onCancel={() => setIsModalOpen(false)}
-        okText={loading ? <Spin /> : editingCourse ? 'Update' : 'Add'}
+        okText={loading ? <Spin /> : editingCourse ? "Update" : "Add"}
         cancelText="Cancel"
         okButtonProps={{ disabled: loading }}
       >
@@ -150,15 +182,15 @@ const CourseRegistration = () => {
           form={form}
           layout="vertical"
           initialValues={{
-            courseName: '',
-            courseDuration: '',
-            courseTiming: '',
+            courseName: "",
+            courseDuration: "",
+            courseTiming: "",
           }}
         >
           <Form.Item
             label="Course Name"
             name="courseName"
-            rules={[{ required: true, message: 'Please input the course name!' }]}
+            rules={[{ required: true, message: "Please input the course name!" }]}
           >
             <Input placeholder="Enter course name" />
           </Form.Item>
@@ -166,7 +198,7 @@ const CourseRegistration = () => {
           <Form.Item
             label="Course Duration"
             name="courseDuration"
-            rules={[{ required: true, message: 'Please input the course duration!' }]}
+            rules={[{ required: true, message: "Please input the course duration!" }]}
           >
             <Input placeholder="Enter course duration" />
           </Form.Item>
@@ -174,7 +206,7 @@ const CourseRegistration = () => {
           <Form.Item
             label="Course Timing"
             name="courseTiming"
-            rules={[{ required: true, message: 'Please input the course timing!' }]}
+            rules={[{ required: true, message: "Please input the course timing!" }]}
           >
             <Input placeholder="Enter course timing" />
           </Form.Item>

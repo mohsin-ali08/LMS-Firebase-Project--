@@ -1,62 +1,85 @@
-import React, { useState, useEffect } from 'react';
-import { db } from '../config/firebaseConfig'; // Firebase Firestore
-import { collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore'; // Firestore methods
-import { Table, Button, Input, message, Modal, Spin } from 'antd'; // Ant Design components
-import { PlusOutlined } from '@ant-design/icons';
+import React, { useState, useEffect } from "react";
+import { supabase } from "../config/supabaseClient";
+import { Table, Button, Input, message, Modal, Spin } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 
 const TeacherRegistration = () => {
   const [teachers, setTeachers] = useState([]);
-  const [teacherName, setTeacherName] = useState('');
-  const [teacherDesignation, setTeacherDesignation] = useState('');
-  const [teacherProfileUrl, setTeacherProfileUrl] = useState('');
+  const [teacherName, setTeacherName] = useState("");
+  const [teacherDesignation, setTeacherDesignation] = useState("");
+  const [teacherProfileUrl, setTeacherProfileUrl] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editingTeacherId, setEditingTeacherId] = useState(null);
   const [dataLoading, setDataLoading] = useState(true);
 
+  const fetchTeachers = async () => {
+    const { data, error } = await supabase
+      .from("teachers")
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (!error) {
+      setTeachers(data);
+    }
+    setDataLoading(false);
+  };
+
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'teachers'), (snapshot) => {
-      setTeachers(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setDataLoading(false);
-    });
+    fetchTeachers();
+
+    const channel = supabase
+      .channel("teachers-changes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "teachers" },
+        () => fetchTeachers()
+      )
+      .subscribe();
 
     return () => {
-      setDataLoading(true);
-      unsubscribe();
+      supabase.removeChannel(channel);
     };
   }, []);
 
   const handleTeacherSubmit = async () => {
     if (!teacherName.trim() || !teacherDesignation.trim() || !teacherProfileUrl.trim()) {
-      message.warning('Please enter teacher name, designation, and profile URL');
+      message.warning("Please enter teacher name, designation, and profile URL");
       return;
     }
 
     setLoading(true);
     try {
       if (editingTeacherId) {
-        // Update teacher
-        const teacherRef = doc(db, 'teachers', editingTeacherId);
-        await updateDoc(teacherRef, {
-          name: teacherName,
-          designation: teacherDesignation,
-          profileUrl: teacherProfileUrl,
-        });
-        message.success('Teacher updated successfully');
+        const { error } = await supabase
+          .from("teachers")
+          .update({
+            name: teacherName,
+            designation: teacherDesignation,
+            profile_url: teacherProfileUrl,
+          })
+          .eq("id", editingTeacherId);
+        if (error) {
+          message.error(error.message);
+          return;
+        }
+        message.success("Teacher updated successfully");
       } else {
-        // Add new teacher
-        await addDoc(collection(db, 'teachers'), {
+        const { error } = await supabase.from("teachers").insert({
           name: teacherName,
           designation: teacherDesignation,
-          profileUrl: teacherProfileUrl,
+          profile_url: teacherProfileUrl,
         });
-        message.success('Teacher added successfully');
+        if (error) {
+          message.error(error.message);
+          return;
+        }
+        message.success("Teacher added successfully");
       }
 
       resetForm();
     } catch (error) {
-      console.error('Error submitting teacher:', error);
-      message.error('Failed to submit teacher');
+      console.error("Error submitting teacher:", error);
+      message.error("Failed to submit teacher");
     } finally {
       setLoading(false);
     }
@@ -65,40 +88,44 @@ const TeacherRegistration = () => {
   const handleEdit = (teacher) => {
     setTeacherName(teacher.name);
     setTeacherDesignation(teacher.designation);
-    setTeacherProfileUrl(teacher.profileUrl);
+    setTeacherProfileUrl(teacher.profile_url);
     setEditingTeacherId(teacher.id);
     setIsModalOpen(true);
   };
 
   const handleDelete = async (teacherId) => {
     try {
-      await deleteDoc(doc(db, 'teachers', teacherId));
-      message.success('Teacher deleted successfully');
+      const { error } = await supabase.from("teachers").delete().eq("id", teacherId);
+      if (error) {
+        message.error(error.message);
+        return;
+      }
+      message.success("Teacher deleted successfully");
     } catch (error) {
-      message.error('Failed to delete teacher');
+      message.error("Failed to delete teacher");
     }
   };
 
   const resetForm = () => {
-    setTeacherName('');
-    setTeacherDesignation('');
-    setTeacherProfileUrl('');
+    setTeacherName("");
+    setTeacherDesignation("");
+    setTeacherProfileUrl("");
     setEditingTeacherId(null);
     setIsModalOpen(false);
   };
 
   const columns = [
     {
-      title: 'Profile',
-      dataIndex: 'profileUrl',
-      key: 'profileUrl',
+      title: "Profile",
+      dataIndex: "profile_url",
+      key: "profile_url",
       render: (text) => <img src={text} alt="Teacher Profile" className="w-12 h-12 rounded-full" />,
     },
-    { title: 'Teacher Name', dataIndex: 'name', key: 'name' },
-    { title: 'Designation', dataIndex: 'designation', key: 'designation' },
+    { title: "Teacher Name", dataIndex: "name", key: "name" },
+    { title: "Designation", dataIndex: "designation", key: "designation" },
     {
-      title: 'Actions',
-      key: 'actions',
+      title: "Actions",
+      key: "actions",
       render: (_, record) => (
         <span className="flex space-x-2">
           <Button type="link" onClick={() => handleEdit(record)} className="text-blue-500 hover:text-blue-700">
@@ -128,7 +155,6 @@ const TeacherRegistration = () => {
         </Button>
       </div>
 
-      {/* Table displaying teachers with loading spinner */}
       <Spin spinning={dataLoading} tip="Loading Teachers...">
         <div className="overflow-x-auto">
           <Table
@@ -137,18 +163,17 @@ const TeacherRegistration = () => {
             rowKey="id"
             pagination={{ pageSize: 6 }}
             className="mt-4"
-            scroll={{ x: 'max-content' }}
+            scroll={{ x: "max-content" }}
           />
         </div>
       </Spin>
 
-      {/* Modal to add or edit teacher */}
       <Modal
-        title={editingTeacherId ? 'Edit Teacher' : 'Add New Teacher'}
+        title={editingTeacherId ? "Edit Teacher" : "Add New Teacher"}
         visible={isModalOpen}
         onOk={handleTeacherSubmit}
         onCancel={resetForm}
-        okText={loading ? <Spin /> : editingTeacherId ? 'Update' : 'Add'}
+        okText={loading ? <Spin /> : editingTeacherId ? "Update" : "Add"}
         cancelText="Cancel"
         okButtonProps={{ disabled: loading }}
       >

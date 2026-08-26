@@ -13,8 +13,7 @@ import CourseRegistration from "./CourseRegistration";
 import Result from "./Results";  
 import TeacherRegistration from "./TeacherRegistration";  
 import adminPicture from "../assets/Mohsinadmin.jpeg";
-import { signOut } from "firebase/auth";
-import { auth } from "../config/firebaseConfig";
+import { supabase } from "../config/supabaseClient";
 import { message } from "antd";
 import SidebarBg from "../assets/Sidebarimg.jpeg"
 export default function Dashboard() {
@@ -24,7 +23,7 @@ export default function Dashboard() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await supabase.auth.signOut();
       message.success("Logged out successfully!");
       navigate("/");
     } catch (error) {
