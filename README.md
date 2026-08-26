@@ -1,70 +1,127 @@
-# Getting Started with Create React App
+# LMS — Learning Management System
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](https://react.dev)
+[![Supabase](https://img.shields.io/badge/Backend-Supabase-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com)
+[![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind-38B2AC?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000?logo=vercel&logoColor=white)](https://vercel.com)
 
-## Available Scripts
+A modern, role-based **Learning Management System** where **Students**, **Teachers**, and **Admins** can register, manage courses, track results, and collaborate — all backed by a real-time **Supabase** database.
 
-In the project directory, you can run:
+> Built with React + Vite-style tooling (Create React App), styled with Tailwind CSS and Ant Design, and deployed on Vercel.
 
-### `npm start`
+---
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Features
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+- **Role-based access** — separate experiences for Students, Teachers, and Admins.
+- **Authentication** — secure sign-up / login powered by Supabase Auth.
+- **Student Dashboard** — register for courses and view academic results.
+- **Teacher Dashboard** — manage courses and student registrations.
+- **Admin Panel** — oversee users, courses, and platform activity.
+- **Protected Routes** — authenticated, guarded navigation across the app.
+- **Responsive UI** — clean layout that works on desktop and mobile.
 
-### `npm test`
+---
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Tech Stack
 
-### `npm run build`
+| Layer        | Technology                              |
+| ------------ | --------------------------------------- |
+| Frontend     | React 18, React Router DOM              |
+| Styling      | Tailwind CSS, Ant Design, Heroicons     |
+| Forms        | React Hook Form, React Icons            |
+| Backend      | Supabase (Postgres + Auth)              |
+| Build        | Create React App (`react-scripts`)      |
+| Deployment   | Vercel                                  |
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+---
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## Project Structure
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```
+src/
+├── approuter/        # App routing & navigation
+├── components/       # Reusable UI (Sidebar, HamburgerMenu, etc.)
+├── config/           # App configuration
+├── dashboard/        # Dashboard layouts
+├── pages/            # Landing, Home, Signup
+├── Student/          # Student features (registration, results)
+├── Teacher/          # Teacher features
+├── AuthContext.jsx   # Global authentication state
+├── ProtectedRoute.jsx# Route guard for authenticated users
+├── supabaseClient.js # Supabase client setup
+└── theme/            # UI theming
+```
 
-### `npm run eject`
+---
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+## Getting Started
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+### Prerequisites
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+- [Node.js](https://nodejs.org) 18 or newer
+- A [Supabase](https://supabase.com) project
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+### Installation
 
-## Learn More
+```bash
+# Clone the repository
+git clone https://github.com/mohsin-ali08/LMS-Firebase-Project--.git
+cd LMS-Firebase-Project--
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+# Install dependencies
+npm install
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+# Create environment variables
+cp .env.example .env
+```
 
-### Code Splitting
+Add the following to your `.env` file:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+```env
+REACT_APP_SUPABASE_URL=your_supabase_project_url
+REACT_APP_SUPABASE_ANON_KEY=your_supabase_anon_key
+```
 
-### Analyzing the Bundle Size
+### Run the app
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+```bash
+npm start
+```
 
-### Making a Progressive Web App
+The app will be available at [http://localhost:3000](http://localhost:3000).
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+### Build for production
 
-### Advanced Configuration
+```bash
+npm run build
+```
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+The optimized output is generated in the `build/` folder.
 
-### Deployment
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+## Deployment
 
-### `npm run build` fails to minify
+This project is configured for **Vercel**. On Vercel, set the same environment
+variables (`REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE_ANON_KEY`) under
+**Project → Settings → Environment Variables**, then deploy:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```bash
+npx vercel --prod
+```
+
+---
+
+## Environment Variables
+
+| Variable                      | Description                |
+| ----------------------------- | -------------------------- |
+| `REACT_APP_SUPABASE_URL`      | Supabase project URL       |
+| `REACT_APP_SUPABASE_ANON_KEY` | Supabase public anon key   |
+
+---
+
+## License
+
+This project is intended for educational and demonstration purposes.
